@@ -24,6 +24,12 @@ type Pubkey = [32]byte         // X coordinate of Secp256k1 public key (see BIP 
 type EllswiftPubkey = [64]byte // ElligatorSwift encoded X coordinate of Secp256k1 [Pubkey] (see BIP 324)
 type Signature = [64]byte      // Schnorr signature on Secp256k1 (see BIP 340)
 
+// String with 8-bit length prefix L.
+// Unsigned integer, followed by L bytes.
+// Allowed range of length is 0 to 255.
+// The string is not null-terminated.
+// Every byte MUST be a printable ASCII character (0x20 to 0x7E).
+// A receiver MUST treat any other byte as a protocol error.
 type STR0_255 = string
 type B0_32 = []byte // Byte array with 8-bit length prefix L. Unsigned integer, followed by a sequence of L bytes. Allowed range of length is 0 to 32.
 type B0_255 = []byte
@@ -116,7 +122,8 @@ func (f *Frame) Encode() ([]byte, error) {
 	if int(f.MessageLength) != len(f.Payload) {
 		return nil, errors.New("Frame.Encode: MessageLength != len(Payload)")
 	}
-	out := NewBinaryBuilder().Grow(FrameHeaderSize + int(f.MessageLength))
+	/// Reserve room for the header and payload authentication tags added by [CipherState.EncryptFrame].
+	out := NewBinaryBuilder().Grow(FrameHeaderSize + int(f.MessageLength) + 2*MacLen)
 	/// FIXME: properly encode tlvs
 	if f.TLVs != nil {
 		tlvOut := NewBinaryBuilder()
@@ -248,7 +255,8 @@ func (t *TLV) Decode(b []byte) error {
 	return r.Error()
 }
 
-// U256 is a 256-bit unsigned integer stored in little-endian byte order.
+// U256 is a 256-bit unsigned integer stored in little-endian byte order;
+// often the raw byte output of SHA-256 interpreted as an unsigned integer.
 //
 // Basically [chainhash.Hash] with a slightly different set of funcs.
 // You likely want to use [chainhash.Hash] and cast to U256 when needed.
