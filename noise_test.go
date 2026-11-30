@@ -448,6 +448,53 @@ func TestCipherStateBuffers(t *testing.T) {
 	}
 }
 
+func TestCipherStateDecryptInPlace(t *testing.T) {
+	enc := stratumv2.NewCipherState()
+	dec := stratumv2.NewCipherState()
+	key := [32]byte{9, 10, 11, 12}
+	if err := enc.InitializeKey(key); err != nil {
+		t.Fatal(err)
+	}
+	if err := dec.InitializeKey(key); err != nil {
+		t.Fatal(err)
+	}
+
+	plaintext := []byte("decrypt in place")
+	ciphertext, err := enc.Encrypt(plaintext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decrypted, err := dec.DecryptWithBuffer(stratumv2.DefaultAD, ciphertext, ciphertext[:0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(decrypted, plaintext) {
+		t.Fatalf("in-place decryption = %q, want %q", decrypted, plaintext)
+	}
+	if &decrypted[0] != &ciphertext[0] {
+		t.Fatal("decryption allocated a new output buffer")
+	}
+
+	/// A failed authentication does not consume the nonce, so the same ciphertext
+	/// can be retried. Keep a copy because the AEAD may wipe an aliased buffer.
+	ciphertext, err = enc.Encrypt(plaintext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tampered := bytes.Clone(ciphertext)
+	tampered[0] ^= 0xff
+	if _, err := dec.DecryptWithBuffer(stratumv2.DefaultAD, tampered, tampered[:0]); err == nil {
+		t.Fatal("tampered ciphertext authenticated successfully")
+	}
+	decrypted, err = dec.DecryptWithBuffer(stratumv2.DefaultAD, ciphertext, ciphertext[:0])
+	if err != nil {
+		t.Fatalf("decryption after an authentication failure failed: %v", err)
+	}
+	if !bytes.Equal(decrypted, plaintext) {
+		t.Fatalf("decryption after failure = %q, want %q", decrypted, plaintext)
+	}
+}
+
 func TestCipherStateFrameMethods(t *testing.T) {
 	newStatePair := func(t *testing.T) (*stratumv2.CipherState, *stratumv2.CipherState) {
 		t.Helper()

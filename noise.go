@@ -476,7 +476,6 @@ func (cs *CipherState) decrypt(ciphertext, ad, out []byte, nonce Nonce) ([]byte,
 		out = make([]byte, 0, len(ciphertext))
 	}
 	/// FIXME: why cant we reuse ciphertext here?
-	// out, err := cs.gcm.Open(ciphertext[:0], nonce[:], ciphertext, ad)
 	out, err := cs.gcm.Open(out, nonce[:], ciphertext, ad)
 	if err != nil {
 		return nil, err
