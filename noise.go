@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/btcsuite/btcd/address/v2/base58"
@@ -20,6 +19,9 @@ import (
 	"github.com/minio/sha256-simd"
 	"golang.org/x/crypto/chacha20poly1305"
 )
+
+// DefaultAD is the default empty additional authenticated data used by the Noise cipher.
+var DefaultAD = []byte{}
 
 // During the handshake, initiator receives [SIGNATURE_NOISE_MESSAGE] and the servers static public key.
 // These parts make up a `Certificate` signed by an authority whose public key is generally known (for example from the pools website).
@@ -172,12 +174,12 @@ func VerifyServerCertificate(cert *SIGNATURE_NOISE_MESSAGE, authorityPubkey, sta
 
 // PerformHandshakeInitiator initiates a handshake with a remote party.
 func (hs *HandshakeState) PerformHandshakeInitiator(rw io.ReadWriter) (send, recv *CipherState, err error) {
-	send = &CipherState{}
-	recv = &CipherState{}
+	send = NewCipherState()
+	recv = NewCipherState()
 
 	/// 4.5.1 Handshake Act 1: NX-handshake part 1
 	ck, h := pawshakeInit()
-	hs.cs = &CipherState{}
+	hs.cs = NewCipherState()
 	hs.ck = [32]byte(ck)
 	hs.h = [32]byte(h)
 	ck = nil
@@ -281,12 +283,12 @@ func (hs *HandshakeState) PerformHandshakeInitiator(rw io.ReadWriter) (send, rec
 // NOTE: remember to sign signedCert!
 // [NewSignedCertificate] is this packages helper
 func (hs *HandshakeState) PerformHandshakeResponder(rw io.ReadWriter, signedCert *SIGNATURE_NOISE_MESSAGE, staticKeys *Keypair) (recv, send *CipherState, err error) {
-	recv = &CipherState{}
-	send = &CipherState{}
+	recv = NewCipherState()
+	send = NewCipherState()
 
 	/// 4.5.1 Handshake Act 1: NX-handshake part 1
 	ck, h := pawshakeInit()
-	hs.cs = &CipherState{}
+	hs.cs = NewCipherState()
 	hs.ck = [32]byte(ck)
 	hs.h = [32]byte(h)
 	ck = nil
@@ -427,8 +429,10 @@ type CipherState struct {
 
 // InitializeKey initializes the encryption key `k` and resets the nonce counter to 0.
 func (cs *CipherState) InitializeKey(k [32]byte) error {
+	cs.nonceLock.Lock()
+	defer cs.nonceLock.Unlock()
 	cs.k = k[:]
-	cs.n = atomic.Uint64{}
+	cs.n = 0
 	var err error
 	cs.gcm, err = chacha20poly1305.New(cs.k)
 	if err != nil {
@@ -491,7 +495,7 @@ func (cs *CipherState) Encrypt(plaintext []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return cs.encrypt(plaintext, []byte{}, nil, nonce)
+	return cs.encrypt(plaintext, DefaultAD, nil, nonce)
 }
 
 // Decrypt decrypts `ciphertext`.
@@ -505,7 +509,7 @@ func (cs *CipherState) Decrypt(ciphertext []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return cs.decrypt(ciphertext, []byte{}, nil, nonce)
+	return cs.decrypt(ciphertext, DefaultAD, nil, nonce)
 }
 
 // EncryptWithAd encrypts `plaintext` with `ad` as additional data.
@@ -538,6 +542,38 @@ func (cs *CipherState) DecryptWithAd(ad, ciphertext []byte) ([]byte, error) {
 	return cs.decrypt(ciphertext, ad, nil, nonce)
 }
 
+// EncryptWithBuffer encrypts `plaintext` with `ad` as additional data
+// and `out` as the output buffer.
+// `out` will be reallocated if it doesn't have enough capacity.
+// It only returns an error when nonce space is exhausted (at 2^64).
+// Be sure to call [CipherState.InitializeKey] before, or this will pass through the plaintext.
+// It is safe for concurrent access.
+func (cs *CipherState) EncryptWithBuffer(ad, plaintext, out []byte) ([]byte, error) {
+	cs.nonceLock.Lock()
+	defer cs.nonceLock.Unlock()
+	nonce, err := cs.getNextNonce(nil)
+	if err != nil {
+		return nil, err
+	}
+	return cs.encrypt(plaintext, ad, out, nonce)
+}
+
+// DecryptWithBuffer decrypts `ciphertext` with `ad` as additional data
+// and `out` as the output buffer.
+// `out` will be reallocated if it doesn't have enough capacity.
+// It returns an error when decrypt fails or when nonce space is exhausted (at 2^64).
+// Be sure to call [CipherState.InitializeKey] before, or this will pass through the ciphertext.
+// It is safe for concurrent access.
+func (cs *CipherState) DecryptWithBuffer(ad, ciphertext, out []byte) ([]byte, error) {
+	cs.nonceLock.Lock()
+	defer cs.nonceLock.Unlock()
+	nonce, err := cs.getNextNonce(nil)
+	if err != nil {
+		return nil, err
+	}
+	return cs.decrypt(ciphertext, ad, out, nonce)
+}
+
 // EncryptFrame encrypts a [Frame] to a byte array.
 // Be sure to call [CipherState.InitializeKey] before, or this will pass through the plaintext.
 func (cs *CipherState) EncryptFrame(frame *Frame) ([]byte, error) {
@@ -554,7 +590,7 @@ func (cs *CipherState) EncryptFrame(frame *Frame) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	header, err := cs.encrypt(encoded[:FrameHeaderSize], nil, headerBuf[:0], nonce)
+	header, err := cs.encrypt(encoded[:FrameHeaderSize], DefaultAD, headerBuf[:0], nonce)
 	if err != nil {
 		return nil, fmt.Errorf("error while encrypting header: %s", err)
 	}
@@ -565,7 +601,7 @@ func (cs *CipherState) EncryptFrame(frame *Frame) ([]byte, error) {
 	}
 	/// [Frame.Encode] reserves space for both MACs, allowing the payload to be
 	/// encrypted in place before placing it after the encrypted header
-	payload, err := cs.encrypt(encoded[FrameHeaderSize:], nil, encoded[FrameHeaderSize:FrameHeaderSize], nonce)
+	payload, err := cs.encrypt(encoded[FrameHeaderSize:], DefaultAD, encoded[FrameHeaderSize:FrameHeaderSize], nonce)
 	if err != nil {
 		return nil, fmt.Errorf("error while encrypting payload: %s", err)
 	}
@@ -595,6 +631,8 @@ func (cs *CipherState) DecryptFrame(f []byte) (*Frame, error) {
 // DecryptFrameFromReader decrypts a [Frame] from an [io.Reader].
 // Be sure to call [CipherState.InitializeKey] before, or this will pass through the ciphertext.
 func (cs *CipherState) DecryptFrameFromReader(r io.Reader) (*Frame, error) {
+	cs.nonceLock.Lock()
+	defer cs.nonceLock.Unlock()
 	frame := Frame{}
 	nonce := Nonce{}
 
@@ -608,8 +646,12 @@ func (cs *CipherState) DecryptFrameFromReader(r io.Reader) (*Frame, error) {
 		return nil, errors.New("header ciphertext too short")
 	}
 
+	_, err = cs.getNextNonce(&nonce)
+	if err != nil {
+		return nil, err
+	}
 	var headerPlain [FrameHeaderSize]byte
-	decrypted, err := cs.decrypt(header[:], nil, headerPlain[:0], cs.getNextNonce(&nonce))
+	decrypted, err := cs.decrypt(header[:], DefaultAD, headerPlain[:0], nonce)
 	if err != nil {
 		return nil, fmt.Errorf("error while decrypting header: %s", err)
 	}
@@ -625,14 +667,27 @@ func (cs *CipherState) DecryptFrameFromReader(r io.Reader) (*Frame, error) {
 		return nil, err
 	}
 	if read < payloadLen {
-		return nil, errors.New("payload ciphertext too short")
+		return nil, errors.New("payload ciphertext shorter than header stated")
 	}
-	decrypted, err = cs.decrypt(payload, nil, payload[:0], cs.getNextNonce(&nonce))
+	_, err = cs.getNextNonce(&nonce)
+	if err != nil {
+		return nil, err
+	}
+	decrypted, err = cs.decrypt(payload, DefaultAD, payload[:0], nonce)
 	if err != nil {
 		return nil, fmt.Errorf("error while decrypting payload: %s", err)
 	}
 	frame.Payload = decrypted
 	return &frame, nil
+}
+
+// NewCipherState returns a new [CipherState].
+// [CipherState.InitializeKey] must be called before encryption/decryption cna be performed,
+// otherwise the plaintext/ciphertext will be passed through unchanged.
+func NewCipherState() *CipherState {
+	return &CipherState{
+		nonceLock: &sync.Mutex{},
+	}
 }
 
 /// util funcs

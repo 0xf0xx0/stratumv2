@@ -109,8 +109,8 @@ func TestHKDF(t *testing.T) {
 }
 
 func TestCipherState(t *testing.T) {
-	enc := &stratumv2.CipherState{}
-	dec := &stratumv2.CipherState{}
+	enc := stratumv2.NewCipherState()
+	dec := stratumv2.NewCipherState()
 	key := make([]byte, 32)
 	crand.Read(key)
 	enc.InitializeKey([32]byte(key))
@@ -166,7 +166,7 @@ func TestCipherState(t *testing.T) {
 	}
 
 	/// plaintext passthrough
-	enc = &stratumv2.CipherState{}
+	enc = stratumv2.NewCipherState()
 	passthrough, _ := enc.Encrypt(plaintext)
 	passthrough2, _ := enc.Decrypt(plaintext)
 	if !bytes.Equal(passthrough, plaintext) {
