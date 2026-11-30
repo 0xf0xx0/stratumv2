@@ -476,6 +476,7 @@ func (cs *CipherState) decrypt(ciphertext, ad, out []byte, nonce Nonce) ([]byte,
 		out = make([]byte, 0, len(ciphertext))
 	}
 	/// FIXME: why cant we reuse ciphertext here?
+	// out, err := cs.gcm.Open(ciphertext[:0], nonce[:], ciphertext, ad)
 	out, err := cs.gcm.Open(out, nonce[:], ciphertext, ad)
 	if err != nil {
 		return nil, err
@@ -717,11 +718,10 @@ func HKDF(chainingKey, inputKeyMaterial []byte) ([]byte, []byte) {
 func TaggedHash(a, b, c []byte) []byte {
 	hash := sha256.New()
 	/// SHA256("bip324_ellswift_xonly_ecdh")
-	tag := hash.Sum([]byte("bip324_ellswift_xonly_ecdh"))[:]
-	hash.Reset()
+	tag := sha256.Sum256([]byte("bip324_ellswift_xonly_ecdh"))
 	/// SHA256(concatenate(tag, tag, a, b, c))
-	hash.Write(tag)
-	hash.Write(tag)
+	hash.Write(tag[:])
+	hash.Write(tag[:])
 	hash.Write(a)
 	hash.Write(b)
 	hash.Write(c)

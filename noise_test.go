@@ -334,3 +334,176 @@ func TestFullHandshake(t *testing.T) {
 	}
 	t.Logf("%+v", decFrame)
 }
+
+func TestCertificateEncoding(t *testing.T) {
+	msg := stratumv2.SIGNATURE_NOISE_MESSAGE{
+		Version:       42,
+		ValidFrom:     1000,
+		NotValidAfter: 2000,
+		Signature:     stratumv2.Signature{0xde, 0xad, 0xbe, 0xef},
+	}
+	encoded, err := msg.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(encoded) != 74 {
+		t.Fatalf("encoded length = %d, want 74", len(encoded))
+	}
+	noSig, err := msg.EncodeNoSig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(noSig) != 10 {
+		t.Fatalf("EncodeNoSig length = %d, want 10", len(noSig))
+	}
+	if !bytes.Equal(noSig, encoded[:10]) {
+		t.Fatalf("EncodeNoSig differs from Encode prefix:\n%x\n%x", noSig, encoded[:10])
+	}
+
+	var decoded stratumv2.SIGNATURE_NOISE_MESSAGE
+	if err := decoded.Decode(encoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded != msg {
+		t.Fatalf("decoded message mismatch:\ngot  %+v\nwant %+v", decoded, msg)
+	}
+	if err := decoded.Decode(encoded[:73]); err == nil {
+		t.Fatal("Decode accepted a short certificate")
+	}
+}
+
+func TestKeypairAccessorsAndRecreate(t *testing.T) {
+	kp := stratumv2.NewKeypair()
+	publicKey := kp.PublicKey()
+	if !bytes.Equal(publicKey[:], kp.PublicKeyBytes()) {
+		t.Fatal("PublicKey and PublicKeyBytes disagree")
+	}
+	ellswift := kp.SerializeEllswift()
+	if !bytes.Equal(ellswift[:], kp.SerializeEllswiftBytes()) {
+		t.Fatal("SerializeEllswift and SerializeEllswiftBytes disagree")
+	}
+
+	encoded, err := kp.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(encoded) != 65 {
+		t.Fatalf("encoded keypair length = %d, want 65", len(encoded))
+	}
+	var private, auxRand [32]byte
+	copy(private[:], encoded[:32])
+	copy(auxRand[:], encoded[32:64])
+	recreated, err := stratumv2.NewKeypairFrom(private, auxRand, encoded[64])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recreated.PublicKey() != kp.PublicKey() {
+		t.Fatal("NewKeypairFrom produced a different public key")
+	}
+	if recreated.SerializeEllswift() != kp.SerializeEllswift() {
+		t.Fatal("NewKeypairFrom produced a different EllSwift encoding")
+	}
+	reencoded, err := recreated.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(reencoded, encoded) {
+		t.Fatal("NewKeypairFrom did not preserve the encoded keypair")
+	}
+}
+
+func TestCipherStateBuffers(t *testing.T) {
+	enc := stratumv2.NewCipherState()
+	dec := stratumv2.NewCipherState()
+	key := [32]byte{1, 2, 3, 4}
+	if err := enc.InitializeKey(key); err != nil {
+		t.Fatal(err)
+	}
+	if err := dec.InitializeKey(key); err != nil {
+		t.Fatal(err)
+	}
+
+	ad := []byte("associated data")
+	plaintext := []byte("buffered plaintext")
+	out := make([]byte, 1, len(plaintext)+stratumv2.MacLen+1)
+	out[0] = 0xaa
+	ciphertext, err := enc.EncryptWithBuffer(ad, plaintext, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ciphertext[0] != 0xaa {
+		t.Fatal("EncryptWithBuffer did not append to the supplied buffer")
+	}
+	if len(ciphertext) != 1+len(plaintext)+stratumv2.MacLen {
+		t.Fatalf("ciphertext length = %d, want %d", len(ciphertext), 1+len(plaintext)+stratumv2.MacLen)
+	}
+
+	plainOut := make([]byte, 0, len(plaintext))
+	decrypted, err := dec.DecryptWithBuffer(ad, ciphertext[1:], plainOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(decrypted, plaintext) {
+		t.Fatalf("DecryptWithBuffer = %q, want %q", decrypted, plaintext)
+	}
+}
+
+func TestCipherStateFrameMethods(t *testing.T) {
+	newStatePair := func(t *testing.T) (*stratumv2.CipherState, *stratumv2.CipherState) {
+		t.Helper()
+		enc := stratumv2.NewCipherState()
+		dec := stratumv2.NewCipherState()
+		key := [32]byte{5, 6, 7, 8}
+		if err := enc.InitializeKey(key); err != nil {
+			t.Fatal(err)
+		}
+		if err := dec.InitializeKey(key); err != nil {
+			t.Fatal(err)
+		}
+		return enc, dec
+	}
+	assertFrame := func(t *testing.T, got *stratumv2.Frame) {
+		t.Helper()
+		if got.MessageType != stratumv2.MessageReconnect {
+			t.Errorf("message type = %v, want %v", got.MessageType, stratumv2.MessageReconnect)
+		}
+		if got.ExtensionType != stratumv2.ExtensionTypeCore {
+			t.Errorf("extension type = %#x, want core", got.ExtensionType)
+		}
+		if !bytes.Equal(got.Payload, []byte("frame payload")) {
+			t.Errorf("payload = %q, want %q", got.Payload, []byte("frame payload"))
+		}
+	}
+	frame := &stratumv2.Frame{
+		MessageType:   stratumv2.MessageReconnect,
+		ExtensionType: stratumv2.ExtensionTypeCore,
+		MessageLength: stratumv2.U24(len("frame payload")),
+		Payload:       []byte("frame payload"),
+	}
+
+	enc, dec := newStatePair(t)
+	encrypted, err := enc.EncryptFrame(frame)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := dec.DecryptFrame(encrypted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertFrame(t, decoded)
+
+	enc, dec = newStatePair(t)
+	var wire bytes.Buffer
+	n, err := enc.EncryptFrameToWriter(frame, &wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != wire.Len() {
+		t.Fatalf("EncryptFrameToWriter wrote %d bytes, buffer contains %d", n, wire.Len())
+	}
+	decoded, err = dec.DecryptFrameFromReader(&wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertFrame(t, decoded)
+}
