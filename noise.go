@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -418,9 +419,10 @@ type Nonce = [12]byte
 // CipherState encapsulates encryption and decryption operations with underlying AEAD mode
 // cipher functions using 32-byte encryption key `k` and 8-byte nonce `n`.
 type CipherState struct {
-	k   []byte // encryption key
-	n   atomic.Uint64
-	gcm cipher.AEAD
+	k         []byte // encryption key
+	n         uint64
+	nonceLock *sync.Mutex
+	gcm       cipher.AEAD
 }
 
 // InitializeKey initializes the encryption key `k` and resets the nonce counter to 0.
@@ -434,16 +436,20 @@ func (cs *CipherState) InitializeKey(k [32]byte) error {
 	}
 	return nil
 }
-func (cs *CipherState) getNextNonce(nonce *Nonce) Nonce {
+func (cs *CipherState) getNextNonce(nonce *Nonce) (Nonce, error) {
 	if nonce == nil {
 		nonce = &Nonce{}
 	}
 
+	/// noise doesnt reuse nonces and also treats 2^64 as invalid
+	if cs.n == maxNoiseNonce {
+		return *nonce, errors.New("nonce space exhausted")
+	}
+
 	/// "...with nonce n encoded as 32 zero bits, followed by a little-endian 64-bit value."
 	/// FIXME: not atomic :\ mutex better?
-	ble.PutUint64(nonce[4:], cs.n.Load())
-	cs.n.Add(1)
-	return *nonce
+	ble.PutUint64(nonce[4:], cs.n)
+	return *nonce, nil
 }
 
 // if `out` is nil it gets allocated internally
@@ -454,11 +460,9 @@ func (cs *CipherState) encrypt(plaintext, ad, out []byte, nonce Nonce) ([]byte, 
 	if out == nil {
 		out = make([]byte, 0, PlainTextLenToCipherTextLen(len(plaintext)))
 	}
-	/// noise doesnt reuse nonces and also treats 2^64 as invalid
-	if cs.n.Load() == maxNoiseNonce {
-		return nil, errors.New("nonce space exhausted")
-	}
-	return cs.gcm.Seal(out, nonce[:], plaintext, ad), nil
+	b := cs.gcm.Seal(out, nonce[:], plaintext, ad)
+	cs.n++
+	return b, nil
 }
 func (cs *CipherState) decrypt(ciphertext, ad, out []byte, nonce Nonce) ([]byte, error) {
 	if len(cs.k) == 0 {
@@ -467,16 +471,12 @@ func (cs *CipherState) decrypt(ciphertext, ad, out []byte, nonce Nonce) ([]byte,
 	if out == nil {
 		out = make([]byte, 0, len(ciphertext))
 	}
-	if cs.n.Load() == maxNoiseNonce {
-		return nil, errors.New("nonce space exhausted")
-	}
 	/// FIXME: why cant we reuse ciphertext here?
 	out, err := cs.gcm.Open(out, nonce[:], ciphertext, ad)
 	if err != nil {
-		/// decrement
-		cs.n.Add(^uint64(0))
 		return nil, err
 	}
+	cs.n++
 	return out, nil
 }
 
@@ -485,14 +485,27 @@ func (cs *CipherState) decrypt(ciphertext, ad, out []byte, nonce Nonce) ([]byte,
 // Be sure to call [CipherState.InitializeKey] before, or this will pass through the plaintext.
 // It is safe for concurrent access.
 func (cs *CipherState) Encrypt(plaintext []byte) ([]byte, error) {
-	return cs.encrypt(plaintext, []byte{}, nil, cs.getNextNonce(nil))
+	cs.nonceLock.Lock()
+	defer cs.nonceLock.Unlock()
+	nonce, err := cs.getNextNonce(nil)
+	if err != nil {
+		return nil, err
+	}
+	return cs.encrypt(plaintext, []byte{}, nil, nonce)
 }
 
 // Decrypt decrypts `ciphertext`.
 // It returns an error when decrypt fails or when nonce space is exhausted (at 2^64).
+// Be sure to call [CipherState.InitializeKey] before, or this will pass through the ciphertext.
 // It is safe for concurrent access.
 func (cs *CipherState) Decrypt(ciphertext []byte) ([]byte, error) {
-	return cs.decrypt(ciphertext, []byte{}, nil, cs.getNextNonce(nil))
+	cs.nonceLock.Lock()
+	defer cs.nonceLock.Unlock()
+	nonce, err := cs.getNextNonce(nil)
+	if err != nil {
+		return nil, err
+	}
+	return cs.decrypt(ciphertext, []byte{}, nil, nonce)
 }
 
 // EncryptWithAd encrypts `plaintext` with `ad` as additional data.
@@ -500,21 +513,36 @@ func (cs *CipherState) Decrypt(ciphertext []byte) ([]byte, error) {
 // Be sure to call [CipherState.InitializeKey] before, or this will pass through the plaintext.
 // It is safe for concurrent access.
 //
-// TODO: make this thread-safe
 // TODO: how do i do security validation lol
 func (cs *CipherState) EncryptWithAd(ad, plaintext []byte) ([]byte, error) {
-	return cs.encrypt(plaintext, ad, nil, cs.getNextNonce(nil))
+	cs.nonceLock.Lock()
+	defer cs.nonceLock.Unlock()
+	nonce, err := cs.getNextNonce(nil)
+	if err != nil {
+		return nil, err
+	}
+	return cs.encrypt(plaintext, ad, nil, nonce)
 }
 
 // DecryptWithAd decrypts `ciphertext` with `ad` as additional data.
 // It returns an error when decrypt fails or when nonce space is exhausted (at 2^64).
+// Be sure to call [CipherState.InitializeKey] before, or this will pass through the ciphertext.
 // It is safe for concurrent access.
 func (cs *CipherState) DecryptWithAd(ad, ciphertext []byte) ([]byte, error) {
-	return cs.decrypt(ciphertext, ad, nil, cs.getNextNonce(nil))
+	cs.nonceLock.Lock()
+	defer cs.nonceLock.Unlock()
+	nonce, err := cs.getNextNonce(nil)
+	if err != nil {
+		return nil, err
+	}
+	return cs.decrypt(ciphertext, ad, nil, nonce)
 }
 
 // EncryptFrame encrypts a [Frame] to a byte array.
+// Be sure to call [CipherState.InitializeKey] before, or this will pass through the plaintext.
 func (cs *CipherState) EncryptFrame(frame *Frame) ([]byte, error) {
+	cs.nonceLock.Lock()
+	defer cs.nonceLock.Unlock()
 	encoded, err := frame.Encode()
 	if err != nil {
 		return nil, err
@@ -522,13 +550,22 @@ func (cs *CipherState) EncryptFrame(frame *Frame) ([]byte, error) {
 
 	nonce := Nonce{}
 	var headerBuf [NoiseHeaderSize]byte
-	header, err := cs.encrypt(encoded[:FrameHeaderSize], nil, headerBuf[:0], cs.getNextNonce(&nonce))
+	_, err = cs.getNextNonce(&nonce)
+	if err != nil {
+		return nil, err
+	}
+	header, err := cs.encrypt(encoded[:FrameHeaderSize], nil, headerBuf[:0], nonce)
 	if err != nil {
 		return nil, fmt.Errorf("error while encrypting header: %s", err)
 	}
+
+	_, err = cs.getNextNonce(&nonce)
+	if err != nil {
+		return nil, err
+	}
 	/// [Frame.Encode] reserves space for both MACs, allowing the payload to be
 	/// encrypted in place before placing it after the encrypted header
-	payload, err := cs.encrypt(encoded[FrameHeaderSize:], nil, encoded[FrameHeaderSize:FrameHeaderSize], cs.getNextNonce(&nonce))
+	payload, err := cs.encrypt(encoded[FrameHeaderSize:], nil, encoded[FrameHeaderSize:FrameHeaderSize], nonce)
 	if err != nil {
 		return nil, fmt.Errorf("error while encrypting payload: %s", err)
 	}
@@ -540,6 +577,7 @@ func (cs *CipherState) EncryptFrame(frame *Frame) ([]byte, error) {
 }
 
 // EncryptFrameToWriter encrypts a [Frame] to an [io.Writer].
+// Be sure to call [CipherState.InitializeKey] before, or this will pass through the plaintext.
 func (cs *CipherState) EncryptFrameToWriter(frame *Frame, w io.Writer) (int, error) {
 	encrypted, err := cs.EncryptFrame(frame)
 	if err != nil {
@@ -549,11 +587,13 @@ func (cs *CipherState) EncryptFrameToWriter(frame *Frame, w io.Writer) (int, err
 }
 
 // DecryptFrame decrypts a [Frame] from a byte array.
+// Be sure to call [CipherState.InitializeKey] before, or this will pass through the ciphertext.
 func (cs *CipherState) DecryptFrame(f []byte) (*Frame, error) {
 	return cs.DecryptFrameFromReader(bytes.NewReader(f))
 }
 
 // DecryptFrameFromReader decrypts a [Frame] from an [io.Reader].
+// Be sure to call [CipherState.InitializeKey] before, or this will pass through the ciphertext.
 func (cs *CipherState) DecryptFrameFromReader(r io.Reader) (*Frame, error) {
 	frame := Frame{}
 	nonce := Nonce{}
