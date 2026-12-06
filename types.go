@@ -9,7 +9,6 @@ import (
 	"errors"
 	"io"
 	"math/bits"
-	"slices"
 
 	"github.com/btcsuite/btcd/chainhash/v2"
 )
@@ -72,8 +71,12 @@ type Frame struct {
 	// If the MSB in ExtensionType (the `channel_msg` bit) is set the first
 	// four bytes are defined as a U32 "channel_id", though this definition is
 	// repeated in the message definitions below and these 4 bytes are included in MessageLength.
-	Payload []byte // MAYBE: make Message interface? would that fuck up the current handling?
-	TLVs    []TLV  // appended to Payload on .Encode()
+	Payload []byte
+	// TLV fields MUST be ordered by [TLV.ExtensionType].
+	//  Since all extensions are negotiated beforehand,
+	//  the recipient MUST process TLV fields in order of
+	//  [TLV.ExtensionType] and use their *Type identifiers to correctly interpret them.
+	TLVs []TLV
 }
 
 func NewFrame(messageType MessageType, extensionType Extension, params Codable) (*Frame, error) {
@@ -122,24 +125,22 @@ func (f *Frame) Encode() ([]byte, error) {
 	if int(f.MessageLength) != len(f.Payload) {
 		return nil, errors.New("Frame.Encode: MessageLength != len(Payload)")
 	}
+	messageLen := int(f.MessageLength)
+	payload := f.Payload[:]
 	/// Reserve room for the header and payload authentication tags added by [CipherState.EncryptFrame].
-	out := NewBinaryBuilder().Grow(FrameHeaderSize + int(f.MessageLength) + 2*MacLen)
-	/// FIXME: properly encode tlvs
+	out := NewBinaryBuilder().Grow(FrameHeaderSize + messageLen + 2*MacLen)
 	if f.TLVs != nil {
-		tlvOut := NewBinaryBuilder()
-		/// "TLV fields MUST be ordered by extension_type.
-		///  Since all extensions are negotiated beforehand,
-		///  the recipient MUST process TLV fields in order of
-		//   extension_type and use their Type identifiers to correctly interpret them.
-		slices.SortStableFunc(f.TLVs, func(i, j TLV) int {
-			if i.ExtensionType > j.ExtensionType {
-				return 1
-			}
-			if i.ExtensionType < j.ExtensionType {
-				return -1
-			}
-			return 0
-		})
+		tlvOut := NewBinaryBuilder().Grow(len(f.TLVs) * 32)
+		/// TODO: decide whether to sort here or make caller sort
+		// slices.SortStableFunc(f.TLVs, func(i, j TLV) int {
+		// 	if i.ExtensionType > j.ExtensionType {
+		// 		return 1
+		// 	}
+		// 	if i.ExtensionType < j.ExtensionType {
+		// 		return -1
+		// 	}
+		// 	return 0
+		// })
 		for _, tlv := range f.TLVs {
 			enc, err := tlv.Encode()
 			if err != nil {
@@ -147,17 +148,18 @@ func (f *Frame) Encode() ([]byte, error) {
 			}
 			tlvOut.AddBytes(enc)
 		}
-		f.MessageLength += U24(tlvOut.Len())
+		messageLen += tlvOut.Len()
 		b, err := tlvOut.Bytes()
 		if err != nil {
 			return nil, err
 		}
-		f.Payload = append(f.Payload, b...)
+		out.Grow(tlvOut.Len())
+		payload = append(payload, b...)
 	}
 	out.AddU16(f.ExtensionType).
 		AddU8(uint8(f.MessageType)).
-		AddU24(f.MessageLength).
-		AddBytes(f.Payload)
+		AddU24(U24(messageLen)).
+		AddBytes(payload)
 
 	return out.Bytes()
 }
