@@ -284,7 +284,7 @@ func (u *U256) SetBytes(b []byte) error {
 	return nil
 }
 
-// SetString sets the U256 from a big-endian hex string of length 64.
+// SetString sets the U256 from a little-endian hex string of length 64.
 func (u *U256) SetString(s string) error {
 	if len(s) != 64 {
 		return errors.New("SetString: len not 64")
@@ -294,7 +294,8 @@ func (u *U256) SetString(s string) error {
 		return err
 	}
 	for i := range 32 {
-		u[i] = b[31-i]
+		// u[i] = b[31-i]
+		u[i] = b[i]
 	}
 	return nil
 }
