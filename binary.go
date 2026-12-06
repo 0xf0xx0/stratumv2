@@ -21,6 +21,19 @@ type BinaryBuilder struct {
 	err  error
 }
 
+// SetStorage sets the backing slice, starting at index 0. it errors if the current slice is already in-use.
+func (bb *BinaryBuilder) SetStorage(new []byte) *BinaryBuilder {
+	if bb.err != nil {
+		return bb
+	}
+	if len(bb.data) > 0 {
+		bb.err = errors.New("SetStorage: existing slice already in use")
+		return bb
+	}
+	bb.data = new[:0]
+	return bb
+}
+
 // like [strings.Builder.Grow], but doesnt panic when size is negative or zero
 func (bb *BinaryBuilder) Grow(size int) *BinaryBuilder {
 	if bb.err != nil {

@@ -127,7 +127,7 @@ func (f *Frame) Encode() ([]byte, error) {
 	}
 	messageLen := int(f.MessageLength)
 	payload := f.Payload[:]
-	/// Reserve room for the header and payload authentication tags added by [CipherState.EncryptFrame].
+	// Reserve room for the header and payload authentication tags added by [CipherState.EncryptFrame].
 	out := NewBinaryBuilder().Grow(FrameHeaderSize + messageLen + 2*MacLen)
 	if f.TLVs != nil {
 		tlvOut := NewBinaryBuilder().Grow(len(f.TLVs) * 32)
@@ -142,18 +142,17 @@ func (f *Frame) Encode() ([]byte, error) {
 		// 	return 0
 		// })
 		for _, tlv := range f.TLVs {
-			enc, err := tlv.Encode()
+			enc, err := tlv.EncodeTo(payload)
 			if err != nil {
 				return nil, err
 			}
 			tlvOut.AddBytes(enc)
+			messageLen += tlv.EncodeSize()
 		}
-		messageLen += tlvOut.Len()
 		b, err := tlvOut.Bytes()
 		if err != nil {
 			return nil, err
 		}
-		out.Grow(tlvOut.Len())
 		payload = append(payload, b...)
 	}
 	out.AddU16(f.ExtensionType).
@@ -240,8 +239,20 @@ type TLV struct {
 	Value     []byte // The actual data of the extension field, of variable length.
 }
 
+// maybe
+func (t *TLV) EncodeSize() int {
+	return len(t.Value) + 5
+}
 func (t *TLV) Encode() ([]byte, error) {
 	out := NewBinaryBuilder()
+	return out.Grow(len(t.Value) + 5).
+		AddU16(t.ExtensionType).
+		AddU8(t.FieldType).
+		AddU16(t.Length).
+		AddBytes(t.Value).Bytes()
+}
+func (t *TLV) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest)
 	return out.Grow(len(t.Value) + 5).
 		AddU16(t.ExtensionType).
 		AddU8(t.FieldType).

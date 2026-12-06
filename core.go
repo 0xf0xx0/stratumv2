@@ -24,7 +24,7 @@ type SetupConnection struct {
 }
 
 func (m *SetupConnection) Encode() ([]byte, error) {
-	out := NewBinaryBuilder().Grow(256)
+	out := NewBinaryBuilder().Grow(11 + len(m.EndpointHost) + len(m.DeviceVendor) + len(m.DeviceHardwareVersion) + len(m.DeviceID))
 	out.AddU8(uint8(m.Protocol)).
 		AddU16(m.MinVersion).
 		AddU16(m.MaxVersion).
