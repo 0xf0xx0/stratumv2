@@ -246,7 +246,7 @@ func (t *TLV) Encode() ([]byte, error) {
 		AddU16(t.ExtensionType).
 		AddU8(t.FieldType).
 		AddU16(t.Length).
-		AddBin64K(t.Value).Bytes()
+		AddBytes(t.Value).Bytes()
 }
 func (t *TLV) Decode(b []byte) error {
 	r := NewBinaryReader(b)
