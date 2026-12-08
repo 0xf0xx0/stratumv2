@@ -18,7 +18,5 @@ TODO
 see godoc and [`examples/`](./examples)
 
 # TODO
-- properly implement TLVs
 - docs
-- tests
-    need test messages (pls send me captures)
+- tests need real messages from other impls (pls send me captures)

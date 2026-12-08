@@ -1,6 +1,6 @@
-// qol things for dx
 package stratumv2
 
+// qol things for dx
 import (
 	"errors"
 	"net"

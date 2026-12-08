@@ -37,7 +37,7 @@ type B0_16M = []byte
 
 // U24 is the set of all unsigned 24-bit integers.
 // Range: 0 through 16777215.
-// The top byte gets dropped during encoding.
+// The highest byte gets dropped during encoding.
 type U24 uint32
 
 // 3.4
@@ -126,40 +126,25 @@ func (f *Frame) Encode() ([]byte, error) {
 		return nil, errors.New("Frame.Encode: MessageLength != len(Payload)")
 	}
 	messageLen := int(f.MessageLength)
-	payload := f.Payload[:]
+	for _, tlv := range f.TLVs {
+		messageLen += tlv.EncodeSize()
+	}
+	if messageLen > MaxU24 {
+		return nil, errors.New("Frame.Encode: MessageLength > MaxU24")
+	}
+
 	// Reserve room for the header and payload authentication tags added by [CipherState.EncryptFrame].
 	out := NewBinaryBuilder().Grow(FrameHeaderSize + messageLen + 2*MacLen)
-	if f.TLVs != nil {
-		tlvOut := NewBinaryBuilder().Grow(len(f.TLVs) * 32)
-		/// TODO: decide whether to sort here or make caller sort
-		// slices.SortStableFunc(f.TLVs, func(i, j TLV) int {
-		// 	if i.ExtensionType > j.ExtensionType {
-		// 		return 1
-		// 	}
-		// 	if i.ExtensionType < j.ExtensionType {
-		// 		return -1
-		// 	}
-		// 	return 0
-		// })
-		for _, tlv := range f.TLVs {
-			enc, err := tlv.EncodeTo(payload)
-			if err != nil {
-				return nil, err
-			}
-			tlvOut.AddBytes(enc)
-			messageLen += tlv.EncodeSize()
-		}
-		b, err := tlvOut.Bytes()
-		if err != nil {
-			return nil, err
-		}
-		payload = append(payload, b...)
-	}
 	out.AddU16(f.ExtensionType).
 		AddU8(uint8(f.MessageType)).
 		AddU24(U24(messageLen)).
-		AddBytes(payload)
-
+		AddBytes(f.Payload)
+	for _, tlv := range f.TLVs {
+		out.AddU16(tlv.ExtensionType).
+			AddU8(tlv.FieldType).
+			AddU16(tlv.Length).
+			AddBytes(tlv.Value)
+	}
 	return out.Bytes()
 }
 
@@ -239,10 +224,12 @@ type TLV struct {
 	Value     []byte // The actual data of the extension field, of variable length.
 }
 
-// maybe
+// EncodeSize returns the encoded size of t in bytes.
 func (t *TLV) EncodeSize() int {
 	return len(t.Value) + 5
 }
+
+// Encode encodes t as extension type, field type, length, and value.
 func (t *TLV) Encode() ([]byte, error) {
 	out := NewBinaryBuilder()
 	return out.Grow(len(t.Value) + 5).
@@ -251,6 +238,8 @@ func (t *TLV) Encode() ([]byte, error) {
 		AddU16(t.Length).
 		AddBytes(t.Value).Bytes()
 }
+
+// EncodeTo encodes t using dest's backing array and returns the resulting slice.
 func (t *TLV) EncodeTo(dest []byte) ([]byte, error) {
 	out := NewBinaryBuilder().SetStorage(dest)
 	return out.Grow(len(t.Value) + 5).
@@ -259,6 +248,8 @@ func (t *TLV) EncodeTo(dest []byte) ([]byte, error) {
 		AddU16(t.Length).
 		AddBytes(t.Value).Bytes()
 }
+
+// Decode decodes an encoded TLV field into t.
 func (t *TLV) Decode(b []byte) error {
 	r := NewBinaryReader(b)
 	t.ExtensionType = r.ReadU16()

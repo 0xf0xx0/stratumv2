@@ -1,6 +1,7 @@
 package stratumv2_test
 
 import (
+	"bytes"
 	"math/big"
 	"math/rand"
 	"strconv"
@@ -11,6 +12,42 @@ import (
 )
 
 const pogolo0 = "239edc93283c5cde1e40970d00216ce8eaeeab0d02fcceb398524049428c1a90"
+
+func TestFrameEncodeWithTLVsDoesNotMutate(t *testing.T) {
+	frame := &stratumv2.Frame{
+		MessageType:   stratumv2.MessageReconnect,
+		ExtensionType: 1,
+		MessageLength: 3,
+		Payload:       []byte{1, 2, 3},
+		TLVs: []stratumv2.TLV{{
+			ExtensionType: 69,
+			FieldType:     3,
+			Length:        3,
+			Value:         []byte("UwU"),
+		}},
+	}
+	originalPayload := bytes.Clone(frame.Payload)
+	first, err := frame.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := frame.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(first, second) {
+		t.Fatalf("repeated encodes differ:\nfirst  %x\nsecond %x", first, second)
+	}
+	if frame.MessageLength != 3 {
+		t.Fatalf("MessageLength mutated to %d", frame.MessageLength)
+	}
+	if !bytes.Equal(frame.Payload, originalPayload) {
+		t.Fatalf("Payload mutated: got %x, want %x", frame.Payload, originalPayload)
+	}
+	if !bytes.Equal(first[len(first)-8:], []byte{69, 0, 3, 3, 0, 'U', 'w', 'U'}) {
+		t.Fatalf("incorrect TLV encoding: %x", first[len(first)-8:])
+	}
+}
 
 func TestU256(t *testing.T) {
 	target := stratumv2.U256{}

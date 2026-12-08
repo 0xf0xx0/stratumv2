@@ -1,11 +1,13 @@
-/**
- * Stratum V2 (Sv2) is the next-generation, open standard protocol for Bitcoin mining —
- *   making mining operations more efficient, profitable, secure, private and decentralized.
- *
- * This package provides methods to implement the protocol.
- *
- * TODO: better desc
- */
+/*
+[Stratum V2] (Sv2) is the next-generation, open standard protocol for Bitcoin mining —
+making mining operations more efficient, profitable, secure, private and decentralized.
+
+This package provides methods to implement the protocol.
+
+TODO: better desc
+
+[Stratum V2]: https://stratumprotocol.org
+*/
 package stratumv2
 
 // SetupConnection MUST be the first message sent by the client on the newly opened connection.
