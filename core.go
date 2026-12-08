@@ -4,6 +4,8 @@ making mining operations more efficient, profitable, secure, private and decentr
 
 This package provides methods to implement the protocol.
 
+All messages implement [Codable].
+
 TODO: better desc
 
 [Stratum V2]: https://stratumprotocol.org

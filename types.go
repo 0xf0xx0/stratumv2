@@ -148,6 +148,34 @@ func (f *Frame) Encode() ([]byte, error) {
 	return out.Bytes()
 }
 
+func (f *Frame) EncodeTo(dest []byte) ([]byte, error) {
+	if int(f.MessageLength) != len(f.Payload) {
+		return nil, errors.New("Frame.EncodeTo: MessageLength != len(Payload)")
+	}
+	messageLen := int(f.MessageLength)
+	for _, tlv := range f.TLVs {
+		messageLen += tlv.EncodeSize()
+	}
+	if messageLen > MaxU24 {
+		return nil, errors.New("Frame.EncodeTo: MessageLength > MaxU24")
+	}
+
+	// Reserve room for the header and payload authentication tags added by [CipherState.EncryptFrame].
+	out := NewBinaryBuilder().SetStorage(dest).
+		Grow(FrameHeaderSize + messageLen + 2*MacLen).
+		AddU16(f.ExtensionType).
+		AddU8(uint8(f.MessageType)).
+		AddU24(U24(messageLen)).
+		AddBytes(f.Payload)
+	for _, tlv := range f.TLVs {
+		out.AddU16(tlv.ExtensionType).
+			AddU8(tlv.FieldType).
+			AddU16(tlv.Length).
+			AddBytes(tlv.Value)
+	}
+	return out.Bytes()
+}
+
 // Decode decodes the full frame from the given byte slice.
 func (f *Frame) Decode(b []byte) error {
 	err := f.DecodeHeader(b[:FrameHeaderSize])

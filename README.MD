@@ -12,6 +12,7 @@ currently unstable, no security guarantees atm (but any issues will be fixed)
 - mining protocol
 - job declaration protocol
 - template distribution protocol
+- TLVs
 
 # usage
 TODO  
