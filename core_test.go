@@ -30,6 +30,29 @@ func TestSetupConnectionEncDec(t *testing.T) {
 	}
 	compareFrameWithExpected(t, frame.ExtensionType, frame.MessageType, bb, shouldBe)
 }
+func TestEncodeToUsesDestination(t *testing.T) {
+	msg := stratumv2.SetupConnection{
+		Protocol:   stratumv2.MiningProtocol,
+		MinVersion: stratumv2.ProtocolVersion,
+		MaxVersion: stratumv2.ProtocolVersion,
+	}
+	dest := make([]byte, 0, 256)
+	got, err := msg.EncodeTo(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := msg.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("EncodeTo = %x, Encode = %x", got, want)
+	}
+	if &got[0] != &dest[:1][0] {
+		t.Fatal("EncodeTo did not use the destination backing array")
+	}
+}
+
 func TestSetupConnectionSuccessEncDec(t *testing.T) {
 	shouldBe := hexDec("000001060000020000000000")
 	frame := stratumv2.Frame{}

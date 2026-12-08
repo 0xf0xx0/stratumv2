@@ -48,6 +48,7 @@ type Extension = uint16
 // TODO: io.reader interface
 type Codable interface {
 	Encode() ([]byte, error)
+	EncodeTo(dest []byte) ([]byte, error)
 	Decode([]byte) error
 	// MAYBE: String() string for pretty-printing?
 }
@@ -122,30 +123,7 @@ func (f *Frame) ToParams(params Codable) error {
 }
 
 func (f *Frame) Encode() ([]byte, error) {
-	if int(f.MessageLength) != len(f.Payload) {
-		return nil, errors.New("Frame.Encode: MessageLength != len(Payload)")
-	}
-	messageLen := int(f.MessageLength)
-	for _, tlv := range f.TLVs {
-		messageLen += tlv.EncodeSize()
-	}
-	if messageLen > MaxU24 {
-		return nil, errors.New("Frame.Encode: MessageLength > MaxU24")
-	}
-
-	// Reserve room for the header and payload authentication tags added by [CipherState.EncryptFrame].
-	out := NewBinaryBuilder().Grow(FrameHeaderSize + messageLen + 2*MacLen)
-	out.AddU16(f.ExtensionType).
-		AddU8(uint8(f.MessageType)).
-		AddU24(U24(messageLen)).
-		AddBytes(f.Payload)
-	for _, tlv := range f.TLVs {
-		out.AddU16(tlv.ExtensionType).
-			AddU8(tlv.FieldType).
-			AddU16(tlv.Length).
-			AddBytes(tlv.Value)
-	}
-	return out.Bytes()
+	return f.EncodeTo([]byte{})
 }
 
 func (f *Frame) EncodeTo(dest []byte) ([]byte, error) {
@@ -259,12 +237,7 @@ func (t *TLV) EncodeSize() int {
 
 // Encode encodes t as extension type, field type, length, and value.
 func (t *TLV) Encode() ([]byte, error) {
-	out := NewBinaryBuilder()
-	return out.Grow(len(t.Value) + 5).
-		AddU16(t.ExtensionType).
-		AddU8(t.FieldType).
-		AddU16(t.Length).
-		AddBytes(t.Value).Bytes()
+	return t.EncodeTo([]byte{})
 }
 
 // EncodeTo encodes t using dest's backing array and returns the resulting slice.

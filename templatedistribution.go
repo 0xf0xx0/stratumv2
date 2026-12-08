@@ -27,7 +27,11 @@ type CoinbaseOutputConstraints struct {
 }
 
 func (m *CoinbaseOutputConstraints) Encode() ([]byte, error) {
-	return NewBinaryBuilder().Grow(6).
+	return m.EncodeTo([]byte{})
+}
+
+func (m *CoinbaseOutputConstraints) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).Grow(6).
 		AddU32(m.CoinbaseOutputMaxAdditionalSize).
 		AddU16(m.CoinbaseOutputMaxAdditionalSigops).
 		Bytes()
@@ -82,7 +86,11 @@ type NewTemplate struct {
 }
 
 func (m *NewTemplate) Encode() ([]byte, error) {
-	out := NewBinaryBuilder().Grow(len(m.CoinbasePrefix) + len(m.CoinbaseTxOutputs) + len(m.MerklePath)*32 + 41).
+	return m.EncodeTo([]byte{})
+}
+
+func (m *NewTemplate) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest).Grow(len(m.CoinbasePrefix) + len(m.CoinbaseTxOutputs) + len(m.MerklePath)*32 + 41).
 		AddU64(m.TemplateId).
 		AddBool(m.FutureTemplate).
 		AddU32(m.Version).
@@ -146,7 +154,11 @@ type TemplateSetNewPrevHash struct {
 }
 
 func (m *TemplateSetNewPrevHash) Encode() ([]byte, error) {
-	return NewBinaryBuilder().Grow(80).
+	return m.EncodeTo([]byte{})
+}
+
+func (m *TemplateSetNewPrevHash) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).Grow(80).
 		AddU64(m.TemplateId).
 		AddU256(m.PrevHash).
 		AddU32(m.NtimeStart).
@@ -172,7 +184,11 @@ type RequestTransactionData struct {
 }
 
 func (m *RequestTransactionData) Encode() ([]byte, error) {
-	return NewBinaryBuilder().Grow(8).
+	return m.EncodeTo([]byte{})
+}
+
+func (m *RequestTransactionData) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).Grow(8).
 		AddU64(m.TemplateId).
 		Bytes()
 }
@@ -209,7 +225,11 @@ type RequestTransactionDataSuccess struct {
 }
 
 func (m *RequestTransactionDataSuccess) Encode() ([]byte, error) {
-	out := NewBinaryBuilder().Grow(255*len(m.TransactionList) + len(m.ExcessData) + 12).
+	return m.EncodeTo([]byte{})
+}
+
+func (m *RequestTransactionDataSuccess) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest).Grow(255*len(m.TransactionList) + len(m.ExcessData) + 12).
 		AddU64(m.TemplateId).
 		AddBin64K(m.ExcessData)
 	out = AddSeq64K(out, m.TransactionList, (*BinaryBuilder).AddBin16M)
@@ -230,7 +250,11 @@ type RequestTransactionDataError struct {
 }
 
 func (m *RequestTransactionDataError) Encode() ([]byte, error) {
-	return NewBinaryBuilder().Grow(len(m.ErrorCode) + 9).
+	return m.EncodeTo([]byte{})
+}
+
+func (m *RequestTransactionDataError) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).Grow(len(m.ErrorCode) + 9).
 		AddU64(m.TemplateId).
 		AddStr255(m.ErrorCode).
 		Bytes()
@@ -266,7 +290,11 @@ type SubmitSolution struct {
 }
 
 func (m *SubmitSolution) Encode() ([]byte, error) {
-	return NewBinaryBuilder().Grow(len(m.CoinbaseTx) + 22).
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SubmitSolution) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).Grow(len(m.CoinbaseTx) + 22).
 		AddU64(m.TemplateId).
 		AddU32(m.Version).
 		AddU32(m.Ntime).

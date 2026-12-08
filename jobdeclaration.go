@@ -20,7 +20,11 @@ type AllocateMiningJobToken struct {
 }
 
 func (m *AllocateMiningJobToken) Encode() ([]byte, error) {
-	return NewBinaryBuilder().Grow(len(m.UserIdentity) + 5).
+	return m.EncodeTo([]byte{})
+}
+
+func (m *AllocateMiningJobToken) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).Grow(len(m.UserIdentity) + 5).
 		AddStr255(m.UserIdentity).
 		AddU32(m.RequestID).
 		Bytes()
@@ -71,7 +75,11 @@ type AllocateMiningJobTokenSuccess struct {
 }
 
 func (m *AllocateMiningJobTokenSuccess) Encode() ([]byte, error) {
-	return NewBinaryBuilder().Grow(len(m.MiningJobToken) + len(m.CoinbaseTxOutputs) + 7).
+	return m.EncodeTo([]byte{})
+}
+
+func (m *AllocateMiningJobTokenSuccess) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).Grow(len(m.MiningJobToken) + len(m.CoinbaseTxOutputs) + 7).
 		AddU32(m.RequestID).
 		AddBin255(m.MiningJobToken).
 		AddBin64KCompact(m.CoinbaseTxOutputs).
@@ -108,7 +116,11 @@ type DeclareMiningJob struct {
 }
 
 func (m *DeclareMiningJob) Encode() ([]byte, error) {
-	out := NewBinaryBuilder().Grow(len(m.MiningJobToken) + len(m.CoinbaseTxPrefix) + len(m.CoinbaseTxSuffix) + len(m.ExcessData) + len(m.WTxidList)*32 + 17).
+	return m.EncodeTo([]byte{})
+}
+
+func (m *DeclareMiningJob) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest).Grow(len(m.MiningJobToken) + len(m.CoinbaseTxPrefix) + len(m.CoinbaseTxSuffix) + len(m.ExcessData) + len(m.WTxidList)*32 + 17).
 		AddU32(m.RequestID).
 		AddBin255(m.MiningJobToken).
 		AddU32(m.Version).
@@ -146,7 +158,11 @@ type DeclareMiningJobSuccess struct {
 }
 
 func (m *DeclareMiningJobSuccess) Encode() ([]byte, error) {
-	return NewBinaryBuilder().Grow(len(m.NewMiningJobToken) + 5).
+	return m.EncodeTo([]byte{})
+}
+
+func (m *DeclareMiningJobSuccess) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).Grow(len(m.NewMiningJobToken) + 5).
 		AddU32(m.RequestID).
 		AddBin255(m.NewMiningJobToken).
 		Bytes()
@@ -168,7 +184,11 @@ type DeclareMiningJobError struct {
 }
 
 func (m *DeclareMiningJobError) Encode() ([]byte, error) {
-	return NewBinaryBuilder().Grow(len(m.ErrorCode) + len(m.ErrorDetails) + 4).
+	return m.EncodeTo([]byte{})
+}
+
+func (m *DeclareMiningJobError) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).Grow(len(m.ErrorCode) + len(m.ErrorDetails) + 4).
 		AddU32(m.RequestID).
 		AddStr255(m.ErrorCode).
 		AddBin64K(m.ErrorDetails).
@@ -195,7 +215,11 @@ type ProvideMissingTransactions struct {
 }
 
 func (m *ProvideMissingTransactions) Encode() ([]byte, error) {
-	out := NewBinaryBuilder().Grow(4 + len(m.UnknownTxPositionList)*2).AddU32(m.RequestID)
+	return m.EncodeTo([]byte{})
+}
+
+func (m *ProvideMissingTransactions) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest).Grow(4 + len(m.UnknownTxPositionList)*2).AddU32(m.RequestID)
 	out = AddSeq64K(out, m.UnknownTxPositionList, (*BinaryBuilder).AddU16)
 	return out.Bytes()
 }
@@ -220,9 +244,13 @@ type ProvideMissingTransactionsSuccess struct {
 }
 
 func (m *ProvideMissingTransactionsSuccess) Encode() ([]byte, error) {
+	return m.EncodeTo([]byte{})
+}
+
+func (m *ProvideMissingTransactionsSuccess) EncodeTo(dest []byte) ([]byte, error) {
 	/// guess tx len
 	/// MAYBE: find median on-chain tx size?
-	out := NewBinaryBuilder().Grow(255*len(m.TxList) + 4).
+	out := NewBinaryBuilder().SetStorage(dest).Grow(255*len(m.TxList) + 4).
 		AddU32(m.RequestID)
 	AddSeq64K(out, m.TxList, (*BinaryBuilder).AddBin16M)
 	return out.Bytes()
@@ -266,7 +294,11 @@ type PushSolution struct {
 }
 
 func (m *PushSolution) Encode() ([]byte, error) {
-	return NewBinaryBuilder().Grow(len(m.Extranonce) + 80).
+	return m.EncodeTo([]byte{})
+}
+
+func (m *PushSolution) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).Grow(len(m.Extranonce) + 80).
 		AddBin32(m.Extranonce).
 		AddU256(m.PrevHash).
 		AddU32(m.Nonce).

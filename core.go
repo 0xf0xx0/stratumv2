@@ -35,7 +35,11 @@ type SetupConnection struct {
 }
 
 func (m *SetupConnection) Encode() ([]byte, error) {
-	out := NewBinaryBuilder().Grow(11 + len(m.EndpointHost) + len(m.DeviceVendor) + len(m.DeviceHardwareVersion) + len(m.DeviceID))
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SetupConnection) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest).Grow(11 + len(m.EndpointHost) + len(m.DeviceVendor) + len(m.DeviceHardwareVersion) + len(m.DeviceID))
 	out.AddU8(uint8(m.Protocol)).
 		AddU16(m.MinVersion).
 		AddU16(m.MaxVersion).
@@ -70,7 +74,11 @@ type SetupConnectionSuccess struct {
 }
 
 func (m *SetupConnectionSuccess) Encode() ([]byte, error) {
-	return NewBinaryBuilder().
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SetupConnectionSuccess) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).
 		Grow(6).
 		AddU16(m.UsedVersion).
 		AddU32(uint32(m.Flags)).
@@ -90,7 +98,11 @@ type SetupConnectionError struct {
 }
 
 func (m *SetupConnectionError) Encode() ([]byte, error) {
-	return NewBinaryBuilder().
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SetupConnectionError) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).
 		Grow(259).
 		AddU32(uint32(m.Flags)).
 		AddStr255(string(m.ErrorCode)).
@@ -113,7 +125,11 @@ type ChannelEndpointChanged struct {
 }
 
 func (m *ChannelEndpointChanged) Encode() ([]byte, error) {
-	return NewBinaryBuilder().AddU32(m.ChannelID).Bytes()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *ChannelEndpointChanged) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).AddU32(m.ChannelID).Bytes()
 }
 func (m *ChannelEndpointChanged) Decode(b []byte) error {
 	r := NewBinaryReader(b)
@@ -140,7 +156,11 @@ type Reconnect struct {
 }
 
 func (m *Reconnect) Encode() ([]byte, error) {
-	return NewBinaryBuilder().Grow(257).AddStr255(m.NewHost).AddU16(m.NewPort).Bytes()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *Reconnect) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).Grow(257).AddStr255(m.NewHost).AddU16(m.NewPort).Bytes()
 }
 func (m *Reconnect) Decode(b []byte) error {
 	r := NewBinaryReader(b)

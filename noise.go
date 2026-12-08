@@ -45,7 +45,11 @@ func (m *SIGNATURE_NOISE_MESSAGE) Decode(data []byte) error {
 	return r.Error()
 }
 func (m *SIGNATURE_NOISE_MESSAGE) Encode() ([]byte, error) {
-	return NewBinaryBuilder().
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SIGNATURE_NOISE_MESSAGE) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).
 		Grow(74).
 		AddU16(m.Version).
 		AddU32(m.ValidFrom).
@@ -94,7 +98,11 @@ func (kp *Keypair) PublicKey() Pubkey {
 
 // Encode encodes a Keypair for storage. Encryption is out of scope. Encoding format is (private_key || aux_rand || case_num)
 func (kp *Keypair) Encode() ([]byte, error) {
-	return NewBinaryBuilder().Grow(65).
+	return kp.EncodeTo([]byte{})
+}
+
+func (kp *Keypair) EncodeTo(dest []byte) ([]byte, error) {
+	return NewBinaryBuilder().SetStorage(dest).Grow(65).
 		AddBytes(kp.Private.Serialize()).
 		AddBytes(kp.auxRand[:]).
 		AddU8(kp.caseNum).

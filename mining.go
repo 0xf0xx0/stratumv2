@@ -51,7 +51,11 @@ type OpenStandardMiningChannel struct {
 }
 
 func (m *OpenStandardMiningChannel) Encode() ([]byte, error) {
-	out := NewBinaryBuilder()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *OpenStandardMiningChannel) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest)
 	return out.
 		Grow(64).
 		AddU32(m.RequestID).
@@ -91,7 +95,11 @@ type OpenStandardMiningChannelSuccess struct {
 }
 
 func (m *OpenStandardMiningChannelSuccess) Encode() ([]byte, error) {
-	out := NewBinaryBuilder()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *OpenStandardMiningChannelSuccess) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest)
 
 	return out.
 		Grow(72).
@@ -122,7 +130,11 @@ type OpenExtendedMiningChannel struct {
 }
 
 func (m *OpenExtendedMiningChannel) Encode() ([]byte, error) {
-	out := NewBinaryBuilder()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *OpenExtendedMiningChannel) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest)
 	// encode embedded struct furst
 	b, err := m.OpenStandardMiningChannel.Encode()
 	if err != nil {
@@ -151,7 +163,11 @@ type OpenExtendedMiningChannelSuccess struct {
 }
 
 func (m *OpenExtendedMiningChannelSuccess) Encode() ([]byte, error) {
-	out := NewBinaryBuilder()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *OpenExtendedMiningChannelSuccess) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest)
 
 	return out.Grow(80).
 		AddU32(m.RequestID).
@@ -182,7 +198,11 @@ type OpenMiningChannelError struct {
 }
 
 func (m *OpenMiningChannelError) Encode() ([]byte, error) {
-	out := NewBinaryBuilder()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *OpenMiningChannelError) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest)
 	return out.Grow(24).AddU32(m.RequestID).AddStr255(string(m.ErrorCode)).Bytes()
 }
 func (m *OpenMiningChannelError) Decode(b []byte) error {
@@ -212,7 +232,11 @@ type UpdateChannel struct {
 }
 
 func (m *UpdateChannel) Encode() ([]byte, error) {
-	out := NewBinaryBuilder()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *UpdateChannel) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest)
 
 	return out.Grow(40).AddU32(m.ChannelID).
 		AddF32(m.NominalHashRate).
@@ -237,7 +261,11 @@ type UpdateChannelError struct {
 }
 
 func (m *UpdateChannelError) Encode() ([]byte, error) {
-	out := NewBinaryBuilder()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *UpdateChannelError) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest)
 
 	return out.Grow(24).AddU32(m.ChannelID).
 		AddStr255(string(m.ErrorCode)).
@@ -269,7 +297,11 @@ type CloseChannel struct {
 }
 
 func (m *CloseChannel) Encode() ([]byte, error) {
-	out := NewBinaryBuilder()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *CloseChannel) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest)
 	return out.Grow(24).AddU32(m.ChannelID).AddStr255(m.ReasonCode).Bytes()
 }
 func (m *CloseChannel) Decode(b []byte) error {
@@ -291,7 +323,11 @@ type SetExtranoncePrefix struct {
 }
 
 func (m *SetExtranoncePrefix) Encode() ([]byte, error) {
-	out := NewBinaryBuilder()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SetExtranoncePrefix) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest)
 	return out.Grow(32).AddU32(m.ChannelID).AddBin32(m.ExtranoncePrefix).Bytes()
 }
 func (m *SetExtranoncePrefix) Decode(b []byte) error {
@@ -318,7 +354,11 @@ type SubmitSharesStandard struct {
 }
 
 func (m *SubmitSharesStandard) Encode() ([]byte, error) {
-	out := NewBinaryBuilder()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SubmitSharesStandard) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest)
 
 	out.Grow(24).
 		AddU32(m.ChannelID).
@@ -352,7 +392,11 @@ type SubmitSharesExtended struct {
 }
 
 func (m *SubmitSharesExtended) Encode() ([]byte, error) {
-	out := NewBinaryBuilder().Grow(48)
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SubmitSharesExtended) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest).Grow(48)
 
 	b, err := m.SubmitSharesStandard.Encode()
 	if err != nil {
@@ -397,7 +441,11 @@ type SubmitSharesSuccess struct {
 }
 
 func (m *SubmitSharesSuccess) Encode() ([]byte, error) {
-	out := NewBinaryBuilder().Grow(24)
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SubmitSharesSuccess) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest).Grow(24)
 
 	out.AddU32(m.ChannelID).
 		AddU32(m.LastSequenceNumber).
@@ -432,7 +480,11 @@ type SubmitSharesError struct {
 }
 
 func (m *SubmitSharesError) Encode() ([]byte, error) {
-	out := NewBinaryBuilder().Grow(24)
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SubmitSharesError) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest).Grow(24)
 
 	out.AddU32(m.ChannelID).AddU32(m.SequenceNumber).AddStr255(string(m.ErrorCode))
 
@@ -464,7 +516,11 @@ type NewMiningJob struct {
 }
 
 func (m *NewMiningJob) Encode() ([]byte, error) {
-	out := NewBinaryBuilder().Grow(72)
+	return m.EncodeTo([]byte{})
+}
+
+func (m *NewMiningJob) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest).Grow(72)
 
 	out.AddU32(m.ChannelID).
 		AddU32(m.JobID)
@@ -555,7 +611,11 @@ type NewExtendedMiningJob struct {
 }
 
 func (m *NewExtendedMiningJob) Encode() ([]byte, error) {
-	out := NewBinaryBuilder().Grow(255)
+	return m.EncodeTo([]byte{})
+}
+
+func (m *NewExtendedMiningJob) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest).Grow(255)
 
 	out.AddU32(m.ChannelID).
 		AddU32(m.JobID)
@@ -601,7 +661,11 @@ type SetNewPrevHash struct {
 }
 
 func (m *SetNewPrevHash) Encode() ([]byte, error) {
-	out := NewBinaryBuilder().Grow(48)
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SetNewPrevHash) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest).Grow(48)
 
 	out.AddU32(m.ChannelID).
 		AddU32(m.JobID).
@@ -650,7 +714,11 @@ type SetCustomMiningJob struct {
 }
 
 func (m *SetCustomMiningJob) Encode() ([]byte, error) {
-	out := NewBinaryBuilder().
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SetCustomMiningJob) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest).
 		Grow(2048).
 		AddU32(m.ChannelID).
 		AddU32(m.RequestID).
@@ -705,7 +773,11 @@ type SetCustomMiningJobSuccess struct {
 }
 
 func (m *SetCustomMiningJobSuccess) Encode() ([]byte, error) {
-	out := NewBinaryBuilder()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SetCustomMiningJobSuccess) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest)
 	return out.Grow(12).AddU32(m.ChannelID).
 		AddU32(m.RequestID).
 		AddU32(m.JobID).Bytes()
@@ -729,7 +801,11 @@ type SetCustomMiningJobError struct {
 }
 
 func (m *SetCustomMiningJobError) Encode() ([]byte, error) {
-	out := NewBinaryBuilder()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SetCustomMiningJobError) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest)
 	return out.Grow(271).AddU32(m.ChannelID).
 		AddU32(m.RequestID).
 		AddStr255(string(m.ErrorCode)).Bytes()
@@ -758,7 +834,11 @@ type SetTarget struct {
 }
 
 func (m *SetTarget) Encode() ([]byte, error) {
-	out := NewBinaryBuilder()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SetTarget) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest)
 	return out.Grow(36).AddU32(m.ChannelID).
 		AddU256(m.MaxTarget).Bytes()
 }
@@ -789,7 +869,11 @@ type SetGroupChannel struct {
 }
 
 func (m *SetGroupChannel) Encode() ([]byte, error) {
-	out := NewBinaryBuilder()
+	return m.EncodeTo([]byte{})
+}
+
+func (m *SetGroupChannel) EncodeTo(dest []byte) ([]byte, error) {
+	out := NewBinaryBuilder().SetStorage(dest)
 	out.Grow(32).AddU32(m.GroupChannelID)
 	out = AddSeq64K(out, m.ChannelIDs, (*BinaryBuilder).AddU32)
 	return out.Bytes()
